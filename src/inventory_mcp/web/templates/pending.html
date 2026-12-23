@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% set tab = "pending" %}
+{% block title %}To approve{% endblock %}
+{% block main %}
+{% if entries %}
+<h1>To approve</h1>
+<p class="sum">These invoices were unclear, so nothing is added until you check them.</p>
+<div class="titles queue" aria-hidden="true"><span>Item</span><span>Bought</span><span>Found</span><span>Why it needs you</span><span class="right">Total</span></div>
+<ul class="rows queue">
+{% for entry in entries %}
+  {% set group = groups.get(entry.id) %}
+  <li>
+    <div class="what"><a href="/pending/{{ "group/" if group }}{{ entry.id }}">{{ entry.returned[0].name if entry.returned and entry.returned[0].name else entry["items"][0].name if entry["items"] and entry["items"][0].name else (entry.invoice.vendor or "Unreadable invoice") }}</a>
+      {% if entry["items"]|length > 1 %}<small>and {{ entry["items"]|length - 1 }} more</small>{% elif entry.invoice.vendor %}<small>{{ entry.invoice.vendor }}</small>{% endif %}</div>
+    <div class="when"><i>Bought </i>{{ entry.invoice.date|day or "unknown" }}</div>
+    <div class="when"><i>Found </i>{{ entry.created_at|day }}</div>
+    <div class="why">{% if group %}<strong class="twin">Possible duplicate</strong> {{ group.documents|length }} documents to compare{% else %}{{ (entry.reason or "Needs a check")|capitalize }}{% endif %}</div>
+    <div class="price">{% if entry.invoice.total is number %}{{ entry.invoice.total|money(entry.invoice.currency) }}{% endif %}</div>
+  </li>
+{% endfor %}
+</ul>
+{% else %}
+<section class="blank"><h1>Nothing to approve</h1><p>Unclear invoices will wait here for you.</p></section>
+{% endif %}
+{% endblock %}

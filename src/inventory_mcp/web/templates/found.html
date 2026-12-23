@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% set tab = "found" %}
+{% block title %}Found in Gmail{% endblock %}
+{% set labels = {"added": "Added", "waiting": "To approve", "duplicate": "Already on file", "nothing": "Nothing to add", "returned": "Return", "rejected": "Rejected", "unread": "Not read yet"} %}
+{% block main %}
+<div id="found"{% if scan.running %} hx-get="/found" hx-trigger="every 3s" hx-select="#found" hx-swap="outerHTML"{% endif %}>
+<div class="head">
+  <h1>Found in Gmail</h1>
+  <form method="post" action="/scan"><button class="main"{% if scan.running %} disabled{% endif %}>{{ "Scanning" if scan.running else "Scan now" }}</button></form>
+</div>
+<p class="sum">{% if scan.running %}A scan is running; this list updates by itself.{% elif scan.next_scheduled_scan %}Next scan {{ scan.next_scheduled_scan|moment }}.{% else %}The nightly scan is off.{% endif %}</p>
+{% if scan.configuration_problems %}
+<div class="note bad"><p>The scan is not ready yet:</p><ul>{% for problem in scan.configuration_problems %}<li>{{ problem }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% if rows %}
+<div class="titles log" aria-hidden="true"><span>Found</span><span>What</span><span>Bought</span><span>Result</span><span class="right">Total</span></div>
+<ul class="rows log">
+{% for row in rows %}
+  <li>
+    <div class="when"><i>Found </i>{{ row.created_at|moment }}</div>
+    <div class="what">{% if row["items"] %}{% for item in row["items"] %}<a href="/items/{{ item.id }}">{{ item.name }}</a>{{ ", " if not loop.last }}{% endfor %}{% else %}Invoice{% if row.invoice_no %} {{ row.invoice_no }}{% endif %}{% endif %}
+      <small>{{ row.vendor or "Shop not read" }}{% if row.pdf_path %}, <a href="/invoices/{{ row.id }}/pdf" target="_blank" rel="noopener">{{ row.pdf_path|paper }}</a>{% endif %}</small></div>
+    <div class="when"><i>Bought </i>{{ row.date|day or "Unknown" }}</div>
+    <div class="outcome {{ row.outcome }}">{% if row.pending_id %}<a href="/pending/{{ row.pending_id }}">{{ labels[row.outcome] }}</a>{% else %}{{ labels[row.outcome] }}{% endif %}</div>
+    <div class="price">{% if row.total is not none %}{{ row.total|money(row.currency) }}{% endif %}</div>
+  </li>
+{% endfor %}
+</ul>
+{% if truncated %}<p>Only the newest {{ rows|length }} are shown.</p>{% endif %}
+{% elif not scan.configuration_problems %}
+<p>No invoices found so far.</p>
+{% endif %}
+{% if runs %}
+<h2>Recent scans</h2>
+<ul class="runs">
+{% for run in runs %}
+  <li><span>{{ run.started_at|moment }}</span> <span>{{ run.messages_seen }} message{{ "" if run.messages_seen == 1 else "s" }} checked, {{ run.invoices_added }} invoice PDF{{ "" if run.invoices_added == 1 else "s" }} saved{% if run.status not in ("ok", "running") %}. <strong>{{ run.error or "Interrupted" }}</strong>{% endif %}{% if run.warning %}. {{ run.warning }}{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% endif %}
+</div>
+{% endblock %}

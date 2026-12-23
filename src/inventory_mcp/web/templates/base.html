@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"historyCacheSize":0}'>
+<title>{% block title %}Inventory{% endblock %}</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/htmx.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Inventory</a>
+  <nav>
+    <a href="/" {% if tab == "items" %}aria-current="page"{% endif %}>Items</a>
+    <a href="/pending" {% if tab == "pending" %}aria-current="page"{% endif %}>To approve{% if waiting %} <b class="count">{{ waiting }}</b>{% endif %}</a>
+    <a href="/found" {% if tab == "found" %}aria-current="page"{% endif %}>Found in Gmail</a>
+  </nav>
+  <form class="theme" method="post" action="/theme" aria-label="Colours">
+    {% for t in themes %}<button name="theme" value="{{ t }}" aria-pressed="{{ "true" if t == theme else "false" }}">{{ t|capitalize }}</button>{% endfor %}
+  </form>
+</header>
+<main>
+{% if message %}<p class="note good" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="note bad" role="alert">{{ error }}</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Environments / tooling
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Runtime data
+/data/
+*.db
+*.db.lock
+*.db-wal
+*.db-shm
+
+# Plaintext secret sources
+.secret/
+client_secret*.json
+*tokens*.json
+
+# Real invoices for scripts/eval_extraction.py (personal data)
+/samples/
+
+# Own mailboxes and compose settings
+/accounts.yaml
+.env

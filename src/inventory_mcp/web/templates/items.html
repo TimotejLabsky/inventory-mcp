@@ -1,0 +1,91 @@
+{% extends "base.html" %}{% set tab = "items" %}
+{% import "macros.html" as ui %}
+{% set names = {
+  "category": {"-": "No category"}, "tag": {"-": "No tags"}, "shop": {"-": "Shop unknown"}, "year": {"-": "Date unknown"},
+  "warranty": {"soon": "Ends within 60 days", "running": "Runs longer", "over": "Ended", "-": "Unknown"},
+  "status": {"active": "I have it", "disposed": "Removed"},
+} %}
+{% macro option(facet, o) %}
+<label class="option{% if not o.count and not o.on %} none{% endif %}"><input type="checkbox" class="picked" id="{{ facet }}-{{ o.value }}" name="{{ facet }}" value="{{ o.value }}"{% if o.on %} checked{% endif %}><span{% if facet == "shop" %} title="{{ o.name }}"{% endif %}>{{ names[facet].get(o.value) or (o.name|shop if facet == "shop" else o.name if facet == "tag" else o.name|capitalize) }}</span><small>{{ o.count }}</small></label>
+{% endmacro %}
+{% macro facet(name, title, limit=100) %}
+{% if facets[name]|length > 1 or filters[name] %}
+<fieldset><legend>{{ title }}</legend>
+  {# One or two more are shown at once: a line to open them would save nothing. #}
+  {% set cut = limit if facets[name]|length > limit + 2 else facets[name]|length %}
+  {% for o in facets[name][:cut] %}{{ option(name, o) }}{% endfor %}
+  {% if facets[name]|length > cut %}
+  <input type="checkbox" class="unfold" id="more-{{ name }}" name="more" value="{{ name }}"{% if name in unfolded or facets[name][cut:]|selectattr("on")|list %} checked{% endif %}>
+  <div class="rest">{% for o in facets[name][cut:] %}{{ option(name, o) }}{% endfor %}</div>
+  <label for="more-{{ name }}"><span class="closed">Show {{ facets[name]|length - cut }} more</span><span class="opened">Show fewer</span></label>
+  {% endif %}
+</fieldset>
+{% endif %}
+{% endmacro %}
+{% block main %}
+{% set keep = "" if filters.view == "have" else "&view=" ~ filters.view %}
+{% if empty %}
+<section class="blank">
+  <h1>Nothing here yet</h1>
+  <p>Items appear when the nightly Gmail scan finds an invoice, or when you ask Claude to add one.</p>
+  <p><a class="button" href="/found">See what the scan is doing</a></p>
+</section>
+{% else %}
+<form class="browse" action="/" role="search" hx-get="/" hx-trigger="input delay:300ms target:.typed, change target:.picked, submit" hx-target="#results" hx-select="#results" hx-select-oob="#facets,#active" hx-swap="outerHTML" hx-push-url="true" hx-sync="this:replace">
+<aside class="side" aria-label="Filters">
+  <input type="search" class="typed" id="q" name="q" value="{{ filters.q }}" placeholder="Search" title="Name, shop, serial number, notes" aria-label="Search name, shop, serial number and notes" autocomplete="off">
+  <input type="checkbox" id="open-filters" class="toggle"><label for="open-filters" class="button">Filters<span id="active">{% if active %} ({{ active }}){% endif %}</span></label>
+  <div class="panel">
+  <div id="facets">
+    {{ facet("category", "Category", 10) }}
+    {{ facet("tag", "Tags", 8) }}
+    {{ facet("shop", "Shop", 6) }}
+    {{ facet("year", "Year bought", 5) }}
+    {{ facet("warranty", "Warranty") }}
+    {{ facet("status", "Status") }}
+  </div>
+    <fieldset><legend>Price</legend>
+      <div class="range"><input class="typed" id="min" name="min" inputmode="decimal" value="{{ "%g"|format(filters.min) if filters.min is not none else "" }}" placeholder="From" aria-label="Lowest price" autocomplete="off"><input class="typed" id="max" name="max" inputmode="decimal" value="{{ "%g"|format(filters.max) if filters.max is not none else "" }}" placeholder="To" aria-label="Highest price" autocomplete="off"></div>
+    </fieldset>
+    <noscript><button>Show</button></noscript>
+  </div>
+</aside>
+<div id="results">
+{% if filters.new %}<input type="hidden" name="new" value="1">{% endif %}
+{% if filters.missing %}<input type="hidden" name="missing" value="1">{% endif %}
+<div class="views" role="radiogroup" aria-label="What to show">{% for v in views %}<input type="radio" class="picked" id="view-{{ v.value }}" name="view" value="{{ v.value }}"{% if v.on %} checked{% endif %}><label for="view-{{ v.value }}">{{ v.title }} <small>{{ v.count }}</small></label>{% endfor %}</div>
+<ul class="quick" aria-label="Quick filters">{% for q in quick %}<li><a href="{{ q.href }}"{% if q.on %} class="on" aria-current="true"{% endif %}>{{ q.title }} <small>{{ q.count }}</small></a></li>{% endfor %}</ul>
+<div class="head">
+  <p class="sum" aria-live="polite"><b>{{ pieces }} item{{ "" if pieces == 1 else "s" }}</b>{% for amount, code in totals %}{{ " for " if loop.first else " and " }}<b>{{ amount|money(code) }}</b>{% endfor %}{% if covered %}, {{ covered }} under warranty{% endif %}{% if truncated %}. Only the first {{ count }} purchases are shown{% endif %}{% if active %} <a href="{{ clear }}">Clear filters</a>{% endif %}</p>
+  <select class="picked" id="by" name="by" aria-label="Order"><option value="bought">Newest bought first</option><option value="found"{% if by == "found" %} selected{% endif %}>Newest found first</option><option value="category"{% if by == "category" %} selected{% endif %}>By category</option><option value="price"{% if by == "price" %} selected{% endif %}>Highest price first</option></select>
+</div>
+{% if count %}
+<div class="titles" aria-hidden="true"><span>Item</span><span>Bought</span><span>Found</span><span>Warranty</span><span class="right">Price</span></div>
+{% else %}<p>No item matches these filters.</p>{% endif %}
+{% for group in groups %}
+<section class="month">
+  {% if by != "price" %}<h2>{{ group.title }}{% for amount, code in group.totals %}<small>{{ amount|money(code) }}</small>{% endfor %}</h2>{% endif %}
+  <ul class="rows items">
+  {% for row in group.rows %}
+    {% set w = warranty(row, today) %}
+    <li{% if filters.view == "all" and row.status not in ("active", "broken") %} class="gone"{% endif %}>
+      <div class="what"><a href="/items/{{ row.id }}">{{ row.name }}</a>{% if row.quantity > 1 %} <span class="pieces">{% if 0 < row.remaining < row.quantity %}{{ row.remaining }} of {{ row.quantity }} left{% else %}{{ row.quantity }} pieces{% endif %}</span>{% endif %}
+        <small>{{ row.vendor or "Shop unknown" }}{% if row.category and by != "category" %}, <a href="/?category={{ row.category|lower|urlencode }}{{ keep }}">{{ row.category }}</a>{% endif %}</small>{% if row.status != "active" %}<span class="state">{{ row|state }}</span>{% endif %}{% if row.tags %}<span class="tags">{% for t in row.tags %}<a href="/?tag={{ t|urlencode }}{{ keep }}">{{ t }}</a>{% endfor %}</span>{% endif %}</div>
+      <div class="when"><i>Bought </i>{{ row.purchase_date|day or "Unknown" }}</div>
+      <div class="when"><i>{{ "Found " if row.mailed_at else "Added " }}</i>{{ row.found_at|day }}{% if not row.mailed_at %}<small class="wide-only">Added by hand</small>{% endif %}</div>
+      <div class="cover">{% if w and row.facets.warranty != ["-"] %}{{ ui.bar(w) }}<small>{{ "Ended" if w.state == "over" else "Until" }} {{ row.warranty_until|day }}</small>{% endif %}</div>
+      <div class="price">{{ row.price|money(row.currency) }}</div>
+      {% if row.purchases|length > 1 %}
+      <details class="buys"><summary>Bought {{ row.purchases|length }} times</summary>
+        <ul>{% for p in row.purchases %}<li><a href="/items/{{ p.id }}">{{ p.purchase_date|day or "Date unknown" }}</a><span>{{ p.vendor or "Shop unknown" }}</span><span>{{ p.quantity }} piece{{ "" if p.quantity == 1 else "s" }}</span><span class="right">{{ p.price|money(p.currency) }}</span></li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+</div>
+</form>
+{% endif %}
+{% endblock %}

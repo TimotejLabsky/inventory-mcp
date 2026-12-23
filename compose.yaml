@@ -1,0 +1,17 @@
+# Try it on your own computer: docker compose up --build, then http://localhost:8000
+# Sign-in is off, so the port is open to this computer only. See docs/setup.md
+# before you let anyone else reach it.
+services:
+  inventory:
+    build: .
+    ports: ["127.0.0.1:${PORT:-8000}:8000"]
+    volumes: ["data:/data"]
+    environment:
+      INVENTORY_ALLOW_NO_AUTH: "1"
+      WEB_UI_USER_HEADER: Host  # every browser sends it, so the pages are open
+      MCP_ALLOWED_HOSTS: localhost:*,127.0.0.1:*
+      LLM_URL: ${LLM_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+volumes:
+  data:

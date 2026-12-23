@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% set tab = "pending" %}
+{% block title %}Same order?{% endblock %}
+{% macro row(field, label) %}<tr{% if field in differs %} class="differs"{% endif %}><th scope="row">{{ label }}</th>{% for d in documents %}<td>{{ caller(d) }}</td>{% endfor %}</tr>{% endmacro %}
+{% block main %}
+<h1>Is this the same order?</h1>
+<p class="sum">These documents look like one purchase. What differs is in bold.</p>
+{% if error %}<p class="note bad" role="alert">{{ error }}</p>{% endif %}
+<form method="post">
+<input type="hidden" name="shown" value="{{ group.pending_ids|join(",") }}">
+<div class="compare" tabindex="0" role="region" aria-label="The documents side by side"><table>
+  <thead><tr><td></td>{% for d in documents %}<th scope="col">Document {{ loop.index }}<small{% if d.pending_id %} class="why"{% endif %}>{{ "Waiting for you" if d.pending_id else "In your inventory" if d.state == "in the inventory" else "Not added" }}</small></th>{% endfor %}</tr></thead>
+  <tbody>
+  {% call(d) row("kind", "Type") %}{{ kinds.get(d.kind, "Unknown" if d.invoice_id else "Added by hand") }}{% endcall %}
+  {% call(d) row("vendor", "Shop") %}{{ d.vendor or "unknown" }}{% endcall %}
+  {% call(d) row("invoice_no", "Number") %}{{ d.invoice_no or "none" }}{% endcall %}
+  {% call(d) row("date", "Date") %}{{ d.date|day or "unknown" }}{% endcall %}
+  {% call(d) row("total", "Total") %}{% if d.total is number %}{{ d.total|money(d.currency) }}{% else %}unknown{% endif %}{% endcall %}
+  {% call(d) row("items", "Items") %}{% for item in d["items"] %}<div>{% if item.id %}<a href="/items/{{ item.id }}">{{ item.name }}</a>{% else %}{{ item.name or "Unnamed" }}{% endif %}{% if item.quantity and item.quantity != 1 %}, {{ item.quantity }} pieces{% endif %}{% if item.price is number %}, {{ item.price|money(d.currency) }}{% endif %}</div>{% else %}none{% endfor %}{% endcall %}
+  {% if documents|selectattr("reason")|list %}{% call(d) row("reason", "Also unclear") %}{{ (d.reason or "")|capitalize }}{% endcall %}{% endif %}
+  {% call(d) row("open", "Look closer") %}{% if d.document %}<a href="/invoices/{{ d.invoice_id }}/pdf" target="_blank" rel="noopener">Open the {{ d.document }}</a>{% endif %}{% if d.pending_id %}<br><a href="/pending/{{ d.pending_id }}">Correct or reject it</a>{% endif %}{% endcall %}
+  </tbody>
+</table></div>
+<div class="decide">
+  <section><h2>Same order</h2>
+  {% if filed %}<p>It is in your inventory already, so nothing is added.</p>
+  <button class="main" name="decision" value="none">Same order, add nothing</button>
+  {% else %}<p>Choose the document to add. The others are only filed.</p>
+  {% for d in documents if d.pending_id %}<button name="decision" value="keep.{{ d.pending_id }}">Same order, add document {{ documents.index(d) + 1 }}</button> {% endfor %}{% endif %}</section>
+  <section><h2>Different orders</h2>
+  <p>{% if group.pending_ids|length > 1 %}All {{ group.pending_ids|length }} waiting documents are added, each as its own purchase.{% else %}The waiting document is added as another purchase.{% endif %}</p>
+  <button name="decision" value="different">Different orders, add {{ "all" if group.pending_ids|length > 1 else "it" }}</button></section>
+  {% if group.pending_ids|length > 1 and documents|length > 2 %}
+  <section><h2>Some of each</h2><p>Tick those to add. The rest are filed as copies.</p>
+  {% for d in documents if d.pending_id %}<label class="check"><input type="checkbox" name="add.{{ d.pending_id }}"> Document {{ documents.index(d) + 1 }}</label> {% endfor %}
+  <button name="decision" value="pick">Add the ticked ones</button></section>{% endif %}
+</div>
+</form>
+{% endblock %}

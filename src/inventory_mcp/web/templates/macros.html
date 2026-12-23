@@ -1,0 +1,13 @@
+{% macro bar(w) %}
+<svg class="bar {{ w.state }}" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="all" width="100" height="4"/><rect class="used" width="{{ w.used }}" height="4"/></svg>
+{% endmacro %}
+{% macro field(name, label, value, type="text", cls="", required=False, mode=None, list=None) %}
+<label class="field {{ cls }}"><span>{{ label }}</span><input name="{{ name }}" type="{{ type }}" value="{{ value if value is not none else '' }}"{% if mode %} inputmode="{{ mode }}"{% endif %}{% if list %} list="{{ list }}" autocomplete="off"{% endif %}{% if required %} required{% endif %}></label>
+{% endmacro %}
+{% macro category_list(names) %}
+<datalist id="categories">{% for name in names %}<option value="{{ name }}">{% endfor %}</datalist>
+{% endmacro %}
+{% macro people_list(names) %}
+<datalist id="people">{% for name in names %}<option value="{{ name }}">{% endfor %}</datalist>
+{% endmacro %}
+{% macro amount(value) %}{{ "%.2f"|format(value) if value is number else (value or "") }}{% endmacro %}

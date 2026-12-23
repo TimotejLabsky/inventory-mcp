@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% set tab = "items" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block main %}
+{% set w = warranty(item, today) %}
+<div class="head">
+  <h1>{{ item.name }}</h1>
+  {% if item.price is not none %}<p class="big">{{ item.price|money(item.currency) }}{% if item.value_currency != item.currency %}<small>{{ item.value|money(item.value_currency) }} that day</small>{% endif %}</p>{% endif %}
+</div>
+<dl class="facts">
+  <div><dt>Category</dt><dd>{% if item.category %}<a href="/?category={{ item.category|urlencode }}">{{ item.category|capitalize }}</a>{% else %}None yet{% endif %}{% if item.quantity > 1 %}, {{ item.quantity }} pieces{% if 0 < item.remaining < item.quantity %}, {{ item.remaining }} left{% endif %}{% endif %}{% if item_tags %}<span class="tags">{% for t in item_tags %}<a href="/?tag={{ t|urlencode }}">{{ t }}</a>{% endfor %}</span>{% endif %}</dd></div>
+  <div><dt>Bought</dt><dd>{{ item.purchase_date|day or "Date unknown" }}{% if item.vendor %} from {{ item.vendor }}{% endif %}</dd></div>
+  <div><dt>{{ "Found in Gmail" if item.mailed_at else "Added" }}</dt><dd>{{ item.found_at|moment }}</dd></div>
+  <div><dt>Warranty</dt><dd>{% if w %}{{ ui.bar(w) }}{{ "Ended" if w.state == "over" else "Until" }} {{ item.warranty_until|day }}{% if w.left >= 0 %}, {{ w.left }} day{{ "" if w.left == 1 else "s" }} left{% endif %}{% else %}Unknown{% endif %}</dd></div>
+</dl>
+<section class="comments">
+  <h2>Comments</h2>
+  {% if gone %}<p><span class="state">{{ item|state }}</span> It stays here with its invoice.</p>{% endif %}
+  {% if item.notes %}<ul>{% for line in item.notes.splitlines() if line.strip() %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" action="/items/{{ item.id }}/mark" class="mark">
+    <select name="what" aria-label="What happened">
+      <option value="comment">Comment</option>
+      {% if gone %}<option value="active">I have it again</option>
+      {% else %}
+      {% if item.remaining > 1 %}<option value="used">Used some</option>{% endif %}
+      <option value="used up">{{ "Used all" if item.remaining > 1 else "Used up" }}</option>
+      <option value="given away">Given away</option>
+      <option value="sold">Sold</option>
+      <option value="returned">Returned to the shop</option>
+      <option value="disposed">Removed</option>
+      {% endif %}
+    </select>
+    {% if not gone %}
+    {% if item.remaining > 1 %}<label class="if-used"><input name="pieces" value="1" inputmode="numeric" autocomplete="off" aria-label="Pieces used"> of {{ item.remaining }}</label>{% endif %}
+    <input class="if-given" name="given_to" placeholder="To whom" aria-label="To whom it was given" list="people" autocomplete="off">{{ ui.people_list(people) }}
+    {% endif %}
+    <input class="say" name="comment" placeholder="Where it is used, how it is set up, anything" aria-label="Comment" autocomplete="off">
+    <button>Save</button>
+  </form>
+</section>
+<div class="split">
+  <section class="paper">
+    {% for invoice in invoices %}
+    <h2>{{ "Order" if invoice.pdf_path|paper == "email" else "Invoice" }} {{ invoice.invoice_no or "without a number" }}</h2>
+    <p>{{ invoice.vendor or "Shop unknown" }}{% if invoice.date %}, {{ invoice.date|day }}{% endif %}{% if invoice.total is not none %}, total {{ invoice.total|money(invoice.currency) }}{% endif %}</p>
+    {% if invoice.pdf_path %}<iframe src="/invoices/{{ invoice.id }}/pdf#navpanes=0&amp;view=FitH" title="Invoice {{ invoice.pdf_path|paper }}" loading="lazy"></iframe>
+    <p><a href="/invoices/{{ invoice.id }}/pdf" target="_blank" rel="noopener">Open the {{ invoice.pdf_path|paper }}</a></p>{% endif %}
+    {% else %}<h2>No invoice</h2><p>This item was added without one.</p>
+    {% endfor %}
+  </section>
+  <form method="post" class="edit">
+    <h2>Details</h2>
+    {{ ui.field("name", "Name", values.name, cls="wide", required=True) }}
+    {{ ui.field("price", "Price for all pieces", ui.amount(values.price)|trim, mode="decimal") }}
+    {{ ui.field("quantity", "Pieces", values.quantity, mode="numeric") }}
+    {% if item.quantity > 1 %}{{ ui.field("remaining", "Pieces left", values.remaining, mode="numeric") }}{% endif %}
+    {{ ui.field("currency", "Currency", values.currency, required=True) }}
+    {{ ui.field("vendor", "Shop", values.vendor) }}
+    {{ ui.field("purchase_date", "Bought", values.purchase_date, type="date") }}
+    {{ ui.field("warranty_until", "Warranty until", values.warranty_until, type="date") }}
+    <label class="field"><span>Status</span><select name="status">{% for s in statuses %}<option value="{{ s }}"{% if s == values.status %} selected{% endif %}>{{ "Removed" if s == "disposed" else s|capitalize }}</option>{% endfor %}</select></label>
+    {% if values.status == "given away" %}{{ ui.field("given_to", "Given to", values.given_to, list="people") }}{% endif %}
+    {{ ui.field("brand", "Brand", values.brand) }}
+    {{ ui.field("model", "Model", values.model) }}
+    {{ ui.field("serial", "Serial number", values.serial) }}
+    {{ ui.field("category", "Category", values.category, list="categories") }}{{ ui.category_list(categories) }}
+    <div class="wide">{{ ui.field("tags", "Tags, separated by commas", values.tags) }}{% if tags %}<small>In use: {{ tags|join(", ") }}</small>{% endif %}</div>
+    {{ ui.field("location", "Where it is", values.location, cls="wide") }}
+    <label class="field wide"><span>Comments</span><textarea name="notes" rows="4">
+{{ values.notes or "" }}</textarea></label>
+    <p class="actions"><button class="main">Save changes</button></p>
+  </form>
+</div>
+{% endblock %}

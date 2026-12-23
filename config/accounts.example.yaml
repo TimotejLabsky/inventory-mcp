@@ -1,0 +1,9 @@
+# Copy to accounts.yaml and list Gmail accounts to scan.
+# Defaults: everything is on; narrow per account as needed.
+accounts:
+  - name: personal
+    email: you@example.com
+    enabled: true
+    # from_domains: []      # only these sender domains; any PDF from them is taken
+    # keywords: []          # extra subject/body/filename keywords beyond defaults
+    # exclude: []           # sender/subject patterns to skip (newsletters, …)

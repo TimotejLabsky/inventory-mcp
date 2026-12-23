@@ -1,0 +1,68 @@
+{% extends "base.html" %}{% set tab = "pending" %}
+{% import "macros.html" as ui %}
+{% block title %}Check invoice{% endblock %}
+{% macro line(i, item, extra=False) %}
+<fieldset class="line">
+  <legend>{{ "Add another item" if extra else item.name or "Item" }}</legend>
+  {{ ui.field("item.%d.name"|format(i), "Name", item.name, cls="wide") }}
+  {{ ui.field("item.%d.price"|format(i), "Price for all pieces", ui.amount(item.price)|trim, mode="decimal") }}
+  {{ ui.field("item.%d.quantity"|format(i), "Pieces", item.quantity, mode="numeric") }}
+  {{ ui.field("item.%d.category"|format(i), "Category", item.category, list="categories") }}
+  {{ ui.field("item.%d.warranty_months"|format(i), "Warranty, months", item.warranty_months, mode="numeric") }}
+  <details class="more"><summary>Brand, model, serial number, notes</summary><div class="grid">
+  {{ ui.field("item.%d.brand"|format(i), "Brand", item.brand) }}
+  {{ ui.field("item.%d.model"|format(i), "Model", item.model) }}
+  {{ ui.field("item.%d.serial"|format(i), "Serial number", item.serial) }}
+  {{ ui.field("item.%d.notes"|format(i), "Notes", item.notes, cls="wide") }}
+  </div></details>
+  <label class="check"><input type="checkbox" name="item.{{ i }}.status" value="given away"{% if item.status == "given away" %} checked{% endif %}> For someone else, I do not have it</label>
+  {{ ui.field("item.%d.given_to"|format(i), "For whom, if you like", item.given_to, cls="whom", list="people") }}
+  {% if not extra %}<label class="check"><input type="checkbox" name="item.{{ i }}.drop"> Leave this item out</label>{% endif %}
+</fieldset>
+{% endmacro %}
+{% block main %}
+<h1{% if entry.kind == "return" %} class="alone"{% endif %}>{{ "Was this order cancelled?" if entry.cancelled else "What did you send back?" if entry.kind == "return" else "Check this order" if found and found.pdf_path|paper == "email" else "Check this invoice" }}</h1>
+{% if entry.kind != "return" %}<p class="note why">{{ (entry.reason or "Needs a check")|capitalize }}</p>{% endif %}
+{% if group %}<p>There {{ "is another document" if group.documents|length == 2 else "are other documents" }} that may be the same order. <a href="/pending/group/{{ group.id }}">Compare and decide together</a></p>{% endif %}
+<div class="split">
+  <section class="paper">
+    {% if found and found.pdf_path %}
+    <iframe src="/invoices/{{ found.id }}/pdf#navpanes=0&amp;view=FitH" title="Invoice {{ found.pdf_path|paper }}"></iframe>
+    <p>Found {{ found.created_at|moment }}. <a href="/invoices/{{ found.id }}/pdf" target="_blank" rel="noopener">Open the {{ found.pdf_path|paper }}</a></p>
+    {% else %}<p>There is no document for this invoice.</p>{% endif %}
+  </section>
+  {% if entry.kind == "return" %}
+  <form method="post" class="sent">
+    {% if entry.cancelled %}<p>{{ entry.invoice.vendor or "The shop" }} wrote{% if entry.invoice.date %} on {{ entry.invoice.date|day }}{% endif %} that order {{ entry.invoice.invoice_no }} was cancelled or refunded.</p>
+    {% else %}<p>{{ entry.invoice.vendor or "A shop" }} sent a credit note{% if entry.invoice.invoice_no %}, {{ entry.invoice.invoice_no }}{% endif %}{% if entry.invoice.date %}, on {{ entry.invoice.date|day }}{% endif %}.{% if entry.returned %} It is for:{% endif %}</p>
+    {% if entry.returned %}<ul>{% for line in entry.returned %}<li>{{ line.name or "Something without a name" }}{% if line.quantity > 1 %}, {{ line.quantity }} pieces{% endif %}{% if line.price is number and entry.invoice.currency %}, {{ line.price|money(entry.invoice.currency) }}{% endif %}</li>{% endfor %}</ul>{% endif %}{% endif %}
+    {% if candidates %}
+    <fieldset><legend>{{ "What the order brought" if entry.cancelled else "What you have from this shop" }}</legend>
+    {% for item in candidates %}<label class="check"><input type="checkbox" name="returned.{{ item.id }}"{% if item.likely %} checked{% endif %}> <span>{{ item.name }}<small>{% if item.purchase_date %}{{ item.purchase_date|day }}{% endif %}{% if item.price is not none %}, {{ item.price|money(item.currency) }}{% endif %}{% if item.remaining > 1 %}, {{ item.remaining }} pieces{% endif %}</small></span></label>{% endfor %}
+    </fieldset>
+    {% elif entry.cancelled %}<p>Nothing from this order is in the inventory any more.</p>
+    {% else %}<p>You have nothing from this shop here. If the purchase is found later, this is settled then.</p>{% endif %}
+    <p class="actions">
+      {% if candidates %}<button class="main" name="action" value="return">{{ "I did not get it" if entry.cancelled else "Mark as returned" }}</button>{% endif %}
+      <button name="action" value="reject">{{ "I have it" if entry.cancelled else "None of my things" }}</button>
+    </p>
+  </form>
+  {% else %}
+  <form method="post" class="edit">
+    <h2>Invoice</h2>
+    {{ ui.field("invoice.vendor", "Shop", entry.invoice.vendor) }}
+    {{ ui.field("invoice.invoice_no", "Invoice number", entry.invoice.invoice_no) }}
+    {{ ui.field("invoice.date", "Bought", entry.invoice.date, type="date") }}
+    {{ ui.field("invoice.total", "Total", ui.amount(entry.invoice.total)|trim, mode="decimal") }}
+    {{ ui.field("invoice.currency", "Currency", entry.invoice.currency) }}
+    <h2>Items</h2>{{ ui.category_list(categories) }}{{ ui.people_list(people) }}
+    {% for item in entry["items"] %}{{ line(loop.index0, item) }}{% endfor %}
+    <details{% if not entry["items"] %} open{% endif %}><summary>Add an item that is missing</summary>{{ line(entry["items"]|length, blank, True) }}</details>
+    <p class="actions sticky">
+      <button class="main" name="action" value="approve">Approve</button>
+      <button name="action" value="reject" formnovalidate>Reject</button>
+    </p>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
