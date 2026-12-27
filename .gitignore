@@ -12,6 +12,9 @@ dist/
 .ruff_cache/
 .mypy_cache/
 
+# Agent worktrees (full checkouts on agent branches)
+.claude/
+
 # Runtime data
 /data/
 *.db
