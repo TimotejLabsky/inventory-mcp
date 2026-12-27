@@ -7,12 +7,15 @@ it is in `README.md`, every setting in `docs/setup.md`.
 ## Commands
 
 ```bash
-python3.12 -m venv .venv
-.venv/bin/pip install --require-hashes -r requirements-dev.txt
-.venv/bin/pip install --no-deps --no-build-isolation -e .
+uv venv --python 3.12
+uv pip install --require-hashes -r requirements-dev.txt
+uv pip install --no-deps --no-build-isolation -e .
 .venv/bin/python -m pytest -q            # all tests: seconds, no network, no accounts
 docker compose up --build                # http://localhost:8000, /healthz answers when ready
 ```
+
+Without uv: `python3.12 -m venv .venv`, then `.venv/bin/pip install ...` with the same
+arguments. Verified end to end: a fresh venv built this way passes the full test suite.
 
 ## Setting it up for someone
 
