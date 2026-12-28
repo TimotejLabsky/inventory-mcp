@@ -108,6 +108,16 @@ def test_outage_fails_and_next_run_succeeds(archive) -> None:
     assert run(invoice_id) == "inserted"
 
 
+def test_document_the_model_cannot_answer_for_is_queued_once(archive) -> None:
+    """Not an outage: trying again every night would never help."""
+    invoice_id = archive()
+    refused = httpx.Response(422, text="invalid_response_format_output")
+    assert run(invoice_id, refused) == "pending"
+    assert "no valid result" in server.list_pending()[0]["reason"]
+    llm = FakeLLM(extraction())
+    assert process_invoice(invoice_id, client=llm.client()) == "pending" and not llm.requests
+
+
 def test_missing_file_path_or_row_fails(archive) -> None:
     assert run(archive(pdf_path="/nonexistent/x.pdf")) == "failed"
     assert run(archive(pdf_path=None)) == "failed"
