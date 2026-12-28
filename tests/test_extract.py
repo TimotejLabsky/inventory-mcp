@@ -71,7 +71,7 @@ def test_gives_up_after_three_attempts(failure) -> None:
     assert len(llm.requests) == 3
 
 
-@pytest.mark.parametrize("status", [400, 401, 404, 302])
+@pytest.mark.parametrize("status", [400, 401, 404, 422, 302])
 def test_other_statuses_are_not_retried(status: int) -> None:
     llm = FakeLLM(status)
     with pytest.raises(LLMUnavailable, match=str(status)):
@@ -96,6 +96,27 @@ def test_persistently_invalid_output(reply) -> None:
     with pytest.raises(InvalidOutput):
         llm.client().extract(text="hello")
     assert len(llm.requests) == 3
+
+
+def refused_reply() -> httpx.Response:
+    """A server that checks replies itself, behind a proxy, refusing one."""
+    detail = "Error code: 422 - {'error': 'invalid_response_format_output', 'message': 'SECRET'}"
+    return httpx.Response(422, json={"error": {"message": detail}})
+
+
+def test_reply_refused_by_the_server_is_corrected() -> None:
+    llm = FakeLLM(refused_reply(), extraction())
+    llm.client().extract(text="hello")
+    assert len(llm.requests) == 2 and llm.sleeps == []
+    assert "rejected" in llm.body()["messages"][-1]["content"]
+
+
+def test_reply_refused_every_time_is_invalid_output(caplog) -> None:
+    llm = FakeLLM(refused_reply())
+    with pytest.raises(InvalidOutput):
+        llm.client().extract(text="hello")
+    assert len(llm.requests) == 3
+    assert "SECRET" not in caplog.text
 
 
 # --- schema ---------------------------------------------------------------------

@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 
 MAX_OUTPUT_TOKENS = 8192
 
+# Some servers check the reply against the schema themselves and answer with this
+# error code: the reply is bad, the server is not down.
+REPLY_REFUSED = "invalid_response_format_output"
+
 SYSTEM_PROMPT = """\
 You extract purchase data from one document (invoice, receipt or similar, in any
 language) and reply with JSON matching the given schema.
@@ -139,8 +143,8 @@ class LLMClient:
         ]
         with httpx.Client(transport=self._transport, timeout=self._timeout) as http:
             for attempt in range(1, self._attempts + 1):
-                content, complete = self._chat(http, messages)
                 try:
+                    content, complete = self._chat(http, messages)
                     if not complete:
                         raise InvalidOutput("reply was cut off")
                     return parse_extraction(content)
@@ -159,7 +163,10 @@ class LLMClient:
         raise AssertionError("unreachable")  # pragma: no cover
 
     def _chat(self, http: httpx.Client, messages: list[dict[str, Any]]) -> tuple[Any, bool]:
-        """One completion: ``(content, finished normally)``."""
+        """One completion: ``(content, finished normally)``.
+
+        Raises ``InvalidOutput`` if the server itself refused what the model wrote.
+        """
         url = self.settings.url.rstrip("/").removesuffix("/v1") + "/v1/chat/completions"
         headers = {}
         if self.settings.api_key:
@@ -194,6 +201,8 @@ class LLMClient:
                         problem, retry = "not a chat completion", True
                 else:
                     code = response.status_code
+                    if code in (400, 422) and REPLY_REFUSED in response.text:
+                        raise InvalidOutput("it does not match the schema")
                     problem, retry = f"HTTP {code}", code in (408, 429) or code >= 500
             logger.warning("LLM request %d/%d failed: %s", attempt, self._attempts, problem)
             if not retry:
