@@ -690,3 +690,41 @@ def test_two_copies_do_not_settle_each_other(archive) -> None:
     assert run(archive(data + b"  "), reply) == "duplicate"
     settle_pending()
     assert [row["status"] for row in rows("pending")] == ["open"]
+
+
+@pytest.mark.parametrize(
+    "customer, owners, outcome",
+    [
+        ("Odberatel: Other Company s.r.o.", "Novak, My Firm", "pending"),
+        ("Odberatel: Jan Novak", "Novák, My Firm", "inserted"),
+        ("Bill to: MY FIRM Ltd", "Novak, My Firm", "inserted"),
+        ("Bill to: Other Company Ltd", "Novak", "pending"),
+        ("Thank you for shopping", "Novak", "inserted"),  # names no customer
+        ("Odberatel: Other Company s.r.o.", "", "inserted"),  # not switched on
+    ],
+)
+def test_invoice_for_someone_else_is_asked_about(archive, monkeypatch, customer, owners, outcome) -> None:
+    monkeypatch.setenv("OWNER_NAMES", owners)
+    data = text_pdf(*INVOICE_LINES, customer)
+    assert run(archive(data)) == outcome
+    if outcome == "pending":
+        assert "addressed to someone else" in server.list_pending()[0]["reason"]
+
+
+@pytest.mark.parametrize(
+    "shown, quantity, outcome",
+    [
+        ("Cordless drill 60ks", 1, "pending"),
+        ("Cordless drill 60 pcs", 60, "inserted"),
+        ("Cordless drill 1 ks", None, "inserted"),
+        ("Cordless drill (10 ks)", 1, "inserted"),  # the size of a pack
+        ("Cordless drill 89,99", 1, "inserted"),
+    ],
+)
+def test_other_number_of_pieces_in_the_document_is_asked_about(archive, shown, quantity, outcome) -> None:
+    data = text_pdf(*(shown if "drill " in text else text for text in INVOICE_LINES))
+    reply = extraction()
+    reply["items"][0]["quantity"] = quantity
+    assert run(archive(data), reply) == outcome
+    if outcome == "pending":
+        assert "may be 60 pieces, not 1" in server.list_pending()[0]["reason"]

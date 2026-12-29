@@ -13,5 +13,6 @@ services:
       LLM_URL: ${LLM_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      OWNER_NAMES: ${OWNER_NAMES:-}
 volumes:
   data:

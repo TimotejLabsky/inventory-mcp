@@ -15,6 +15,7 @@ All settings are environment variables.
 | `TZ` | `UTC` | Time zone for the scan and the web pages |
 | `DEFAULT_CURRENCY` | `EUR` | For items added without a currency, and for all sums. Other currencies are converted at the ECB rate of the purchase day |
 | `DEFAULT_WARRANTY_MONTHS` | `24` | Used when the invoice states no warranty; `0` for none |
+| `OWNER_NAMES` | none | Comma-separated names you have on invoices, such as your surname, your company or its ID number. An invoice that names another customer then waits for your approval |
 | `SHOP_DOMAINS` | none | Comma-separated sender domains whose PDFs are always read, besides a few large shops |
 | `SCAN_CRON` | `15 3 * * *` | When the scan runs |
 | `SCAN_BACKFILL_DAYS` | `365` | How far back to look; raising it later fetches the older mail |
