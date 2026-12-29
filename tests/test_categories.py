@@ -47,6 +47,11 @@ def test_add_describe_and_use(db_file: Path) -> None:
     assert known()["boats"]["items"] == 1
 
 
+def test_add_item_points_to_the_users_list() -> None:
+    assert "all_categories" in server.add_item.__doc__
+    assert "household supplies" not in server.add_item.__doc__  # no fixed list
+
+
 def test_rename_moves_items_and_what_waits(db_file: Path) -> None:
     drill = server.add_item("Drill", category="tools")
     with db.connection() as conn:

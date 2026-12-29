@@ -277,11 +277,8 @@ def add_item(
     """Add an inventory item manually (or from a conversation).
 
     ``name`` is required. ``price`` is for all pieces of the purchase together,
-    ``quantity`` how many there were (default 1). Always choose a ``category``:
-    computers, phones and tablets, tv and audio, home appliances, kitchen,
-    furniture, lighting and electrical, electronic components, tools, garden, car
-    and bike, sports and outdoor, clothing, health and beauty, toys and games, books,
-    office, household supplies or other; use another only if the user asks for it.
+    ``quantity`` how many there were (default 1). Always choose a ``category``
+    from ``all_categories`` of ``inventory_overview``; use another only if the user asks for it.
     ``tags`` are the user's own labels, such as "workshop"; set them only when asked.
     Something bought for someone else: ``given_to`` with their name, or
     ``status="given away"`` if it is not known.
