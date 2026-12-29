@@ -11,6 +11,7 @@ import logging
 import re
 import sqlite3
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -19,10 +20,11 @@ from typing import Any
 import pdfplumber
 import pypdfium2 as pdfium
 
-from inventory_mcp import approvals, db, returns, store
+from inventory_mcp import approvals, categories, db, returns, store
 from inventory_mcp.config import owner_names
 from inventory_mcp.extract.llm import LLMClient, LLMUnavailable
 from inventory_mcp.extract.schema import Assessment, Extraction, InvalidOutput, assess
+from inventory_mcp.models import FOOD
 from inventory_mcp.store import EMAIL_SUFFIX
 
 logger = logging.getLogger(__name__)
@@ -125,14 +127,17 @@ def _render_pages(data: bytes) -> tuple[list[bytes], int]:
     return images, page_count
 
 
-def extract_document(path: Path, client: LLMClient) -> tuple[Extraction, Assessment]:
+def extract_document(
+    path: Path, client: LLMClient, categories: Mapping[str, str | None] | None = None
+) -> tuple[Extraction, Assessment]:
     """Run an archived file through the model and the checks; no database involved.
 
     Raises :class:`UnreadablePdf`, ``InvalidOutput`` or ``LLMUnavailable``.
     """
     document = read_document(path)
     extraction = client.extract(
-        text=document.text, images=document.images, **({"email": True} if document.email else {})
+        text=document.text, images=document.images, categories=categories,
+        **({"email": True} if document.email else {}),
     )
     return extraction, _assess(extraction, document)
 
@@ -167,6 +172,7 @@ def process_invoice(invoice_id: int, *, client: LLMClient | None = None) -> str:
             return FAILED
         if (outcome := _previous_outcome(conn, row)) is not None:
             return outcome
+        known = categories.described(conn)
     if not row["pdf_path"]:
         logger.error("invoice %s has no pdf_path", invoice_id)
         return FAILED
@@ -175,7 +181,9 @@ def process_invoice(invoice_id: int, *, client: LLMClient | None = None) -> str:
     extraction: Extraction | None = None
     checked = Assessment(invoice={}, items=[], confidence=0.0)
     try:
-        extraction, checked = extract_document(Path(row["pdf_path"]), client or LLMClient())
+        extraction, checked = extract_document(
+            Path(row["pdf_path"]), client or LLMClient(), known
+        )
     except OSError as exc:
         logger.error("invoice %s: cannot read the file: %s", invoice_id, type(exc).__name__)
         return FAILED
@@ -242,12 +250,16 @@ def settle_pending() -> dict[str, int]:
 def _settle(pending_id: int, invoice_id: int) -> str | None:
     with db.connection() as conn:
         row = conn.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+        known = {*categories.described(conn), FOOD}
     if row is None or not row["extracted_json"] or not row["pdf_path"]:
         return None
     stored = json.loads(row["extracted_json"]).get("extraction")
     if not stored:
         return None
     extraction = Extraction.model_validate(stored)
+    for line in extraction.items:
+        if line.category not in known:  # renamed or removed since
+            line.category = None
     if extraction.document_type == "other" and not extraction.items:
         document = Document(None, [], True)  # long terms: slow to read, nothing to compare
     else:

@@ -14,7 +14,8 @@ from typing import Any
 
 import httpx
 
-from inventory_mcp.extract.schema import JSON_SCHEMA, Extraction, InvalidOutput, parse_extraction
+from inventory_mcp.extract.schema import Extraction, InvalidOutput, json_schema, parse_extraction
+from inventory_mcp.models import CATEGORIES
 
 logger = logging.getLogger(__name__)
 
@@ -128,26 +129,32 @@ class LLMClient:
         self._sleep = sleep
 
     def extract(
-        self, *, text: str | None = None, images: Sequence[bytes] = (), email: bool = False
+        self, *, text: str | None = None, images: Sequence[bytes] = (), email: bool = False,
+        categories: Mapping[str, str | None] | None = None,
     ) -> Extraction:
         """Extract from document text or PNG page images; ``email``: the text is an email.
+
+        ``categories``: the ones to choose from, with what belongs there if described.
 
         Raises :class:`LLMUnavailable` or
         :class:`~inventory_mcp.extract.schema.InvalidOutput`.
         """
         if problem := self.settings.problem:
             raise LLMUnavailable(problem)
+        categories = categories or dict.fromkeys(CATEGORIES)
+        schema = json_schema(categories)
+        system = SYSTEM_PROMPT + _category_notes(categories) + (EMAIL_PROMPT if email else "")
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": SYSTEM_PROMPT + (EMAIL_PROMPT if email else "")},
+            {"role": "system", "content": system},
             {"role": "user", "content": _document_content(text, images)},
         ]
         with httpx.Client(transport=self._transport, timeout=self._timeout) as http:
             for attempt in range(1, self._attempts + 1):
                 try:
-                    content, complete = self._chat(http, messages)
+                    content, complete = self._chat(http, messages, schema)
                     if not complete:
                         raise InvalidOutput("reply was cut off")
-                    return parse_extraction(content)
+                    return parse_extraction(content, categories)
                 except InvalidOutput as exc:
                     logger.warning(
                         "extraction reply %d/%d rejected: %s", attempt, self._attempts, exc
@@ -162,7 +169,9 @@ class LLMClient:
                     messages = messages[:2] + [correction]
         raise AssertionError("unreachable")  # pragma: no cover
 
-    def _chat(self, http: httpx.Client, messages: list[dict[str, Any]]) -> tuple[Any, bool]:
+    def _chat(
+        self, http: httpx.Client, messages: list[dict[str, Any]], schema: dict[str, Any]
+    ) -> tuple[Any, bool]:
         """One completion: ``(content, finished normally)``.
 
         Raises ``InvalidOutput`` if the server itself refused what the model wrote.
@@ -178,7 +187,7 @@ class LLMClient:
             "max_tokens": MAX_OUTPUT_TOKENS,
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "invoice", "strict": True, "schema": JSON_SCHEMA},
+                "json_schema": {"name": "invoice", "strict": True, "schema": schema},
             },
         }
         for attempt in range(1, self._attempts + 1):
@@ -210,6 +219,11 @@ class LLMClient:
             if attempt < self._attempts:
                 self._sleep(self._backoff * 2 ** (attempt - 1) * random.uniform(0.75, 1.25))
         raise LLMUnavailable(problem)
+
+
+def _category_notes(categories: Mapping[str, str | None]) -> str:
+    notes = [f"  {name}: {what}\n" for name, what in categories.items() if what]
+    return "- What belongs in some of the categories:\n" + "".join(notes) if notes else ""
 
 
 def _document_content(text: str | None, images: Sequence[bytes]) -> str | list[dict[str, Any]]:

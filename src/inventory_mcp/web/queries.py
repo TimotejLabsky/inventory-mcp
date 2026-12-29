@@ -8,7 +8,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from inventory_mcp import search
+from inventory_mcp import doubt, search
 from inventory_mcp.config import local_timezone
 from inventory_mcp.models import GONE, VALID_STATUSES
 from inventory_mcp.rates import Rates
@@ -46,7 +46,9 @@ def items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Every item, with what the filters need. A household has few enough."""
     today = date.today()
     rows = Rates(conn).add_values(conn.execute(_ITEMS))
+    doubts = doubt.find(conn, rows, today)
     for row in rows:
+        row["doubt"] = doubts[row["id"]].reason if row["id"] in doubts else None
         cover = None if row["status"] in GONE and row["status"] != "given away" else warranty(row, today)
         row["facets"] = {
             "category": [(row["category"] or "").lower() or NONE],
@@ -91,6 +93,8 @@ def select(
         if (low is not None or high is not None) and row["value"] is None:
             return False
         if low is not None and row["value"] < low or high is not None and row["value"] > high:
+            return False
+        if filters["doubt"] and not row["doubt"]:
             return False
         if filters["new"] and (row["found_at"] or "") < since:
             return False

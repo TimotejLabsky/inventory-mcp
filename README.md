@@ -49,6 +49,9 @@ sign-in for real use, and all settings.
    If a shop writes that it cancelled or refunded an order, you are asked whether it came. The
    same thing ordered from two shops within 60 days is asked about too, and so is an
    invoice addressed to someone else once `OWNER_NAMES` is set.
+4. Purchases are sorted into your categories, which you can add, rename and describe. Things
+   that have probably worn out, been used up or gone with an old phone are suggested as gone;
+   you say which still exist.
 
 Gmail access is read-only: it cannot change, send or delete mail. Everything is kept in one
 SQLite file with the documents next to it.

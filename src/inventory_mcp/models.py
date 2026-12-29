@@ -19,7 +19,7 @@ CATEGORIES: tuple[str, ...] = (
     "sports and outdoor", "clothing", "health and beauty", "toys and games", "books",
     "office", "household supplies", "other",
 )
-"""Categories the extraction model picks from. Others may be typed by hand."""
+"""What a new inventory starts with; from then on the ``categories`` table counts."""
 
 FOOD = "food and drink"
 """What the model calls things to eat and drink; they are not added to the inventory."""
@@ -64,6 +64,7 @@ ITEM_COLUMNS: tuple[str, ...] = (
     "tags",
     "remaining",
     "given_to",
+    "kept_on",
 )
 """Column order of the ``items`` table, for schema tests."""
 
@@ -126,6 +127,7 @@ class Item:
     tags: str | None = None
     remaining: int = 1
     given_to: str | None = None
+    kept_on: str | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Item:

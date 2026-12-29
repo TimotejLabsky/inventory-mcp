@@ -15,7 +15,7 @@ EXPECTED_SCHEMA: dict[str, list[str]] = {
         "id", "name", "category", "brand", "model", "serial",
         "purchase_date", "price", "currency", "vendor", "warranty_until",
         "location", "status", "ref", "notes", "created_at", "updated_at",
-        "quantity", "tags", "remaining", "given_to",
+        "quantity", "tags", "remaining", "given_to", "kept_on",
     ],
     "invoices": [
         "id", "item_id", "source", "account", "vendor", "invoice_no",
@@ -35,6 +35,7 @@ EXPECTED_SCHEMA: dict[str, list[str]] = {
         "id", "mailbox", "message_id", "account", "shop", "date", "text_path", "invoice_id",
         "pending_id", "created_at",
     ],
+    "categories": ["name", "description", "years"],
     "scan_runs": [
         "id", "job_id", "mailbox", "trigger", "mode", "status", "started_at", "finished_at",
         "messages_seen", "invoices_added", "warning", "error",

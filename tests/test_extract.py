@@ -242,7 +242,9 @@ def test_category_comes_from_the_list_and_quantity_is_a_field() -> None:
     base = {"kind": "product", "name": "X", "brand": None, "model": None, "serial": None,
             "line_total": 1.0, "warranty_months": None}
     assert Line(**base, category=" Tools ", quantity=1).category == "tools"
-    assert Line(**base, category="gizmos", quantity=1).category is None
+    made_up = extraction(items=[{**base, "category": "gizmos", "quantity": 1}])
+    assert parse_extraction(json.dumps(made_up)).items[0].category is None
+    assert parse_extraction(json.dumps(made_up), ["gizmos"]).items[0].category == "gizmos"
 
     def item(quantity: float) -> tuple[dict, list[str]]:
         reply = {"document_type": "invoice", "vendor": "V", "invoice_no": "1", "date": "2026-01-01",

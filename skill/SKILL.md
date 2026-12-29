@@ -29,6 +29,9 @@ to "Connecting" below.
 | "note that the drill is at my dad's" | `update_item(id, add_comment="...")` |
 | "tag all my electronics as workshop" | `search_items`, then `update_items(ids, add_tags=["workshop"])`; reuse a tag that exists rather than a near copy |
 | "what did the flat renovation cost?" | `spend_report(tag="flat renovation")` |
+| "what do I probably no longer have?" | `probably_gone()`; the routine below |
+| "add a category for my RC models" | `save_category("rc models", description="model planes, their motors, servos and batteries")`, then offer to move what fits with `update_items(ids, category="rc models")` |
+| "rename / merge / delete a category" | `save_category(name, new_name=...)`; a name that is taken merges the two; `remove_category(name, move_to=...)` |
 | "remove the location of X" | `update_item(id, clear=["location"])` |
 | "scan my inventory now" | `trigger_scan()`, then `scan_status()`; the scan runs in the background, so report what it says now rather than waiting in a loop |
 
@@ -59,6 +62,17 @@ short, and the order may have been cancelled or sent back since. Ask about those
 Entries with `possible_duplicate` are one question: show those documents next to
 each other, ask whether it is the same purchase, then call
 `resolve_duplicates(add=[...], same=[...])`.
+
+## Things that are probably gone
+
+1. `probably_gone()` guesses by age and kind and groups the items by reason.
+2. Show one group at a time and ask whether all of it is gone. The user may
+   answer for a whole group or name exceptions. Never decide for them.
+3. `update_items(ids, status="disposed")` for what was thrown away or lost, "used up",
+   "sold" or "given away" where that fits, and `update_items(ids, still_have=true)` for
+   what is there; those are left alone for two years.
+4. If a guess is wrong for a whole category, offer `save_category(name, years=...)`, or
+   `never_gone=true` for things like books.
 
 ## Adding an item
 

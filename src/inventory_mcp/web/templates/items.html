@@ -38,6 +38,7 @@
   <div class="panel">
   <div id="facets">
     {{ facet("category", "Category", 10) }}
+    <p><a href="/categories">Change categories</a></p>
     {{ facet("tag", "Tags", 8) }}
     {{ facet("shop", "Shop", 6) }}
     {{ facet("year", "Year bought", 5) }}
@@ -52,6 +53,7 @@
 </aside>
 <div id="results">
 {% if filters.new %}<input type="hidden" name="new" value="1">{% endif %}
+{% if filters.doubt %}<input type="hidden" name="doubt" value="1">{% endif %}
 {% if filters.missing %}<input type="hidden" name="missing" value="1">{% endif %}
 <div class="views" role="radiogroup" aria-label="What to show">{% for v in views %}<input type="radio" class="picked" id="view-{{ v.value }}" name="view" value="{{ v.value }}"{% if v.on %} checked{% endif %}><label for="view-{{ v.value }}">{{ v.title }} <small>{{ v.count }}</small></label>{% endfor %}</div>
 <ul class="quick" aria-label="Quick filters">{% for q in quick %}<li><a href="{{ q.href }}"{% if q.on %} class="on" aria-current="true"{% endif %}>{{ q.title }} <small>{{ q.count }}</small></a></li>{% endfor %}</ul>
@@ -70,7 +72,7 @@
     {% set w = warranty(row, today) %}
     <li{% if filters.view == "all" and row.status not in ("active", "broken") %} class="gone"{% endif %}>
       <div class="what"><a href="/items/{{ row.id }}">{{ row.name }}</a>{% if row.quantity > 1 %} <span class="pieces">{% if 0 < row.remaining < row.quantity %}{{ row.remaining }} of {{ row.quantity }} left{% else %}{{ row.quantity }} pieces{% endif %}</span>{% endif %}
-        <small>{{ row.vendor or "Shop unknown" }}{% if row.category and by != "category" %}, <a href="/?category={{ row.category|lower|urlencode }}{{ keep }}">{{ row.category }}</a>{% endif %}</small>{% if row.status != "active" %}<span class="state">{{ row|state }}</span>{% endif %}{% if row.tags %}<span class="tags">{% for t in row.tags %}<a href="/?tag={{ t|urlencode }}{{ keep }}">{{ t }}</a>{% endfor %}</span>{% endif %}</div>
+        <small>{{ row.vendor or "Shop unknown" }}{% if row.category and by != "category" %}, <a href="/?category={{ row.category|lower|urlencode }}{{ keep }}">{{ row.category }}</a>{% endif %}</small>{% if row.status != "active" %}<span class="state">{{ row|state }}</span>{% endif %}{% if row.tags %}<span class="tags">{% for t in row.tags %}<a href="/?tag={{ t|urlencode }}{{ keep }}">{{ t }}</a>{% endfor %}</span>{% endif %}{% if filters.doubt and row.doubt %}<small class="doubt">{{ row.doubt|capitalize }}</small>{% endif %}</div>
       <div class="when"><i>Bought </i>{{ row.purchase_date|day or "Unknown" }}</div>
       <div class="when"><i>{{ "Found " if row.mailed_at else "Added " }}</i>{{ row.found_at|day }}{% if not row.mailed_at %}<small class="wide-only">Added by hand</small>{% endif %}</div>
       <div class="cover">{% if w and row.facets.warranty != ["-"] %}{{ ui.bar(w) }}<small>{{ "Ended" if w.state == "over" else "Until" }} {{ row.warranty_until|day }}</small>{% endif %}</div>

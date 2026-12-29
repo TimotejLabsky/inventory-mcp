@@ -30,7 +30,7 @@ from inventory_mcp.models import (
 ITEM_FIELDS: tuple[str, ...] = (
     "name", "category", "brand", "model", "serial", "purchase_date", "price",
     "currency", "vendor", "warranty_until", "location", "status", "ref", "notes", "quantity",
-    "tags", "remaining", "given_to",
+    "tags", "remaining", "given_to", "kept_on",
 )
 """Item columns a caller may write."""
 
@@ -96,7 +96,7 @@ def normalize_item_fields(fields: Mapping[str, Any]) -> dict[str, Any]:
             value = (_text(value, field) or "").strip()
             if not value:
                 raise ValueError("name is required")
-        elif field in ("purchase_date", "warranty_until"):
+        elif field in ("purchase_date", "warranty_until", "kept_on"):
             value = parse_iso_date(value, field)
         elif field == "price":
             value = _amount(value, field)

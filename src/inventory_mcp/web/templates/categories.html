@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% set tab = "items" %}
+{% import "macros.html" as ui %}
+{% block title %}Categories{% endblock %}
+{% block main %}
+<div class="head"><h1>Categories</h1></div>
+<p>New purchases are sorted into these. A description helps with that, for example "model planes, their motors and batteries". After the years given, you are asked whether you still have a thing; leave them empty to never be asked.</p>
+<datalist id="categories">{% for c in categories %}<option value="{{ c.name }}">{% endfor %}</datalist>
+{% macro row(c) %}
+<form method="post" class="category">
+  <input type="hidden" name="name" value="{{ c.name }}">
+  {% if c.name == "other" %}<div class="field"><span>Name</span><b>other</b></div>{% else %}{{ ui.field("new_name", "Name", c.name, required=True) }}{% endif %}
+  {{ ui.field("description", "What belongs there", c.description) }}
+  {{ ui.field("years", "Years", c.years, mode="numeric") }}
+  <p>{% if c["items"] %}<a href="/?category={{ c.name|urlencode }}&amp;view=all">{{ c["items"] }} purchase{{ "" if c["items"] == 1 else "s" }}</a>{% else %}Empty{% endif %}</p>
+  <p class="do"><button name="action" value="save">Save</button>
+  {% if c.name != "other" and not c["items"] %}<button name="action" value="remove">Remove</button>{% endif %}</p>
+</form>
+{% endmacro %}
+<section class="categories">
+{% for c in categories %}{{ row(c) }}{% endfor %}
+</section>
+<p><small>Giving a category the name of another one puts them together. Only an empty one can be removed.</small></p>
+<h2>New category</h2>
+<form method="post" class="category">
+  {{ ui.field("name", "Name", "", required=True) }}
+  {{ ui.field("description", "What belongs there", "") }}
+  {{ ui.field("years", "Years", 10, mode="numeric") }}
+  <p></p>
+  <p class="do"><button class="main" name="action" value="add">Add</button></p>
+</form>
+{% endblock %}

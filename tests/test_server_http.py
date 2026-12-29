@@ -27,6 +27,7 @@ EXPECTED_TOOLS = {
     "inventory_overview",
     "update_items",
     "use_item",
+    "probably_gone", "save_category", "remove_category",
     "trigger_scan",
     "scan_status",
 }
