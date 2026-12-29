@@ -25,9 +25,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
-from inventory_mcp import approvals, db, store
+from inventory_mcp import approvals, categories, db, doubt, store
 from inventory_mcp.config import load_settings, local_timezone
-from inventory_mcp.models import CATEGORIES, GONE, VALID_STATUSES
+from inventory_mcp.models import GONE, VALID_STATUSES
 from inventory_mcp.scheduler import scan_manager
 from inventory_mcp.web import queries
 
@@ -227,7 +227,8 @@ def _filters(request: Request) -> dict[str, Any]:
             filters[bound] = _number(params.get(bound, ""), bound)
         except ValueError:
             filters[bound] = None  # half-typed; show everything rather than an error
-    filters.update(new=params.get("new") == "1", missing=params.get("missing") == "1")
+    filters.update(new=params.get("new") == "1", missing=params.get("missing") == "1",
+                   doubt=params.get("doubt") == "1")
     view = params.get("view", "")
     if view not in queries.VIEWS:  # an old link to things sold, say, must still show them
         view = "gone" if filters["status"] and set(filters["status"]) <= set(GONE) else "have"
@@ -264,6 +265,7 @@ def _quick(rows: list[dict[str, Any]], filters: dict[str, Any], by: str) -> list
         ("Warranty ending soon", "warranty", ["soon"], []),
         ("100 and more", "min", 100.0, None),
         ("Details missing", "missing", True, False),
+        ("Probably gone", "doubt", True, False),
     )
     result = []
     for title, key, value, off in offers:
@@ -313,9 +315,11 @@ def item_page(
             raise PageError(404, "There is no such item.")
         invoices = queries.item_invoices(conn, _id(request))
         tags, people = queries.tags(conn), queries.people(conn)
+        known = list(categories.described(conn))
+        old = doubt.find(conn, [item]).get(item["id"])
     return _page(
-        "item.html", request, status, item=item, people=people, gone=item["status"] in GONE, tags=tags, item_tags=store.split_tags(item["tags"]), values={**item, **form}, invoices=invoices,
-        statuses=VALID_STATUSES, categories=CATEGORIES, error=error, today=date.today(), warranty=queries.warranty,
+        "item.html", request, status, item=item, doubt=old.reason if old else None, people=people, gone=item["status"] in GONE, tags=tags, item_tags=store.split_tags(item["tags"]), values={**item, **form}, invoices=invoices,
+        statuses=VALID_STATUSES, categories=known, error=error, today=date.today(), warranty=queries.warranty,
     )
 
 
@@ -356,6 +360,8 @@ def mark_item(request: Request, form: dict[str, str]) -> Response:
                     raise ValueError(f"only {item['remaining']} left")
                 changes["remaining"] = item["remaining"] - pieces
                 event = f"used {pieces}"
+            elif what == "kept":
+                changes["kept_on"] = date.today().isoformat()
             elif what in VALID_STATUSES:
                 changes["status"] = what
                 if what == "given away":
@@ -420,12 +426,13 @@ def _review(
     with db.connection() as conn:
         found = queries.invoice(conn, entry["invoice_id"])
         people = queries.people(conn)
+        known = list(categories.described(conn))
         candidates = approvals.return_candidates(conn, entry["payload"])
         group = next((g for g in approvals.groups(conn) if entry["id"] in g["pending_ids"]), None)
     return _page(
         "review.html", request, status, entry=entry, found=found, group=group, people=people,
         candidates=candidates if entry["kind"] == approvals.RETURN else [],
-        blank=dict.fromkeys(PENDING_ITEM_FIELDS), categories=CATEGORIES, error=error,
+        blank=dict.fromkeys(PENDING_ITEM_FIELDS), categories=known, error=error,
     )
 
 
@@ -521,6 +528,37 @@ def resolve_entry(request: Request, form: dict[str, str]) -> Response:
     return RedirectResponse("/pending?done=approved", 303)
 
 
+def categories_page(
+    request: Request, form: dict[str, str], error: str | None = None, status: int = 200
+) -> Response:
+    with db.connection() as conn:
+        known = categories.listing(conn)
+    return _page("categories.html", request, status, categories=known, error=error)
+
+
+def save_category(request: Request, form: dict[str, str]) -> Response:
+    action, name = form.get("action"), form.get("name", "")
+    try:
+        with db.connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if action == "remove":
+                if any(c["items"] for c in categories.listing(conn) if c["name"] == categories.clean(name)):
+                    raise ValueError("the category has purchases; give it the name of another one instead")
+                categories.remove(conn, name)
+            elif action in ("save", "add"):
+                if action == "add" and categories.clean(name) in categories.described(conn):
+                    raise ValueError("there is a category with this name")
+                categories.save(
+                    conn, name, new_name=form.get("new_name"),
+                    description=form.get("description"), years=_whole(form.get("years"), "years"),
+                )
+            else:
+                raise PageError(400, "Choose what to do with the category.")
+    except ValueError as exc:
+        return categories_page(request, {}, f"Not saved: {exc}.", 422)
+    return RedirectResponse("/categories?done=saved", 303)
+
+
 def found_page(request: Request, form: dict[str, str]) -> Response:
     with db.connection() as conn:
         rows = queries.found_invoices(conn)
@@ -592,6 +630,8 @@ ROUTES: tuple[tuple[str, str, Handler], ...] = (
     ("POST", "/pending/group/{id:int}", resolve_group),
     ("GET", "/pending/{id:int}", review_page),
     ("POST", "/pending/{id:int}", resolve_entry),
+    ("GET", "/categories", categories_page),
+    ("POST", "/categories", save_category),
     ("GET", "/found", found_page),
     ("POST", "/scan", start_scan),
     ("GET", "/invoices/{id:int}/pdf", invoice_pdf),

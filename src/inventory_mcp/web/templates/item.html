@@ -16,12 +16,14 @@
 <section class="comments">
   <h2>Comments</h2>
   {% if gone %}<p><span class="state">{{ item|state }}</span> It stays here with its invoice.</p>{% endif %}
+  {% if doubt %}<p class="doubt">Do you still have it? {{ doubt|capitalize }}.</p>{% endif %}
   {% if item.notes %}<ul>{% for line in item.notes.splitlines() if line.strip() %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
   <form method="post" action="/items/{{ item.id }}/mark" class="mark">
     <select name="what" aria-label="What happened">
       <option value="comment">Comment</option>
       {% if gone %}<option value="active">I have it again</option>
       {% else %}
+      {% if doubt %}<option value="kept">I still have it</option>{% endif %}
       {% if item.remaining > 1 %}<option value="used">Used some</option>{% endif %}
       <option value="used up">{{ "Used all" if item.remaining > 1 else "Used up" }}</option>
       <option value="given away">Given away</option>

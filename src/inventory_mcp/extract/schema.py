@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Annotated, Any, Literal
@@ -40,15 +40,8 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
 
-def _known_category(value: Any) -> Any:
-    """A category off the list is not worth rejecting the whole reply for."""
-    if isinstance(value, str):
-        value = value.strip().lower()
-        return value if value in (*CATEGORIES, FOOD) else None
-    return value
-
-
-Category = Annotated[Literal[(*CATEGORIES, FOOD)] | None, BeforeValidator(_known_category)]
+def _lower(value: Any) -> Any:
+    return " ".join(value.split()).lower() if isinstance(value, str) else value
 
 
 class Line(_Strict):
@@ -57,7 +50,7 @@ class Line(_Strict):
     brand: str | None
     model: str | None
     serial: str | None
-    category: Category
+    category: Annotated[str | None, BeforeValidator(_lower)]
     quantity: float | None
     line_total: float | None = Field(description="Price of the whole line including VAT")
     warranty_months: int | None
@@ -74,11 +67,23 @@ class Extraction(_Strict):
     confidence: float = Field(ge=0, le=1)
 
 
-JSON_SCHEMA: dict[str, Any] = Extraction.model_json_schema()
+def json_schema(categories: Iterable[str] = CATEGORIES) -> dict[str, Any]:
+    """The schema for the model, which has to choose one of these categories."""
+    schema = Extraction.model_json_schema()
+    schema["$defs"]["Line"]["properties"]["category"] = {
+        "anyOf": [{"enum": [*categories, FOOD], "type": "string"}, {"type": "null"}],
+        "title": "Category",
+    }
+    return schema
 
 
-def parse_extraction(content: Any) -> Extraction:
+JSON_SCHEMA = json_schema()
+
+
+def parse_extraction(content: Any, categories: Iterable[str] = CATEGORIES) -> Extraction:
     """Parse the model's reply strictly; raise :class:`InvalidOutput` otherwise.
+
+    A category off the list is dropped: it is not worth rejecting the whole reply for.
 
     Error text names fields and error types only, never the offending values.
     """
@@ -98,6 +103,10 @@ def parse_extraction(content: Any) -> Extraction:
         for name, value in part:
             if isinstance(value, str) and len(value) > MAX_STRING:
                 raise InvalidOutput(f"{name}: too long")
+    known = {*categories, FOOD}
+    for line in data.items:
+        if line.category not in known:
+            line.category = None
     return data
 
 

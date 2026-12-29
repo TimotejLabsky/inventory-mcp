@@ -35,9 +35,9 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from inventory_mcp import approvals, auth, db, rates, search, store, web
+from inventory_mcp import approvals, auth, categories, db, doubt, rates, search, store, web
 from inventory_mcp.config import ConfigError, local_timezone
-from inventory_mcp.models import CATEGORIES, GONE, VALID_STATUSES, Item, default_warranty_months
+from inventory_mcp.models import GONE, VALID_STATUSES, Item, default_warranty_months
 from inventory_mcp.scheduler import scan_manager
 
 logger = logging.getLogger(__name__)
@@ -71,6 +71,9 @@ mcp = MCPServer(
         "someone else: update_item with given_to. Something worth remembering: update_item "
         "with add_comment. Sold, returned, broken, thrown away, wrong details: update_item. "
         "The same change to several items: update_items.\n"
+        "- What may be gone: probably_gone. Show it in groups and ask; never decide yourself.\n"
+        "- Categories are the user's own: save_category adds, describes or renames one, "
+        "remove_category deletes it.\n"
         "- What is new: list_pending; show each entry and why it waits, and call "
         "resolve_pending only for those the user decided on.\n"
         "Before changing items, make sure which ones are meant; if several fit, ask. "
@@ -126,8 +129,8 @@ def _matching(
             tags = {name for row in rows for name in store.split_tags(row["tags"])}
             _known("tag", " ".join(tag.split()).lower(), tags)
         if category is not None:
-            categories = {search.plain(row["category"]) for row in rows if row["category"]}
-            _known("category", search.plain(category).strip(), categories | set(CATEGORIES))
+            names = {search.plain(entry["name"]) for entry in categories.listing(conn)}
+            _known("category", search.plain(category).strip(), names)
         return [
             dict(row) for row in rows
             if (category is None or search.plain(row["category"]) == search.plain(category).strip())
@@ -171,7 +174,8 @@ def search_items(
 
     ``price`` is for all pieces of that purchase, ``quantity`` how many were
     bought and ``remaining`` how many are left. The same thing bought twice is
-    two items: add up ``remaining`` to answer how many there are.
+    two items: add up ``remaining`` to answer how many there are. ``maybe_gone`` is there
+    if the item is so old that it may be gone: mention it.
     """
     if not (query or "").strip() and all(v is None for v in (category, status, tag, vendor, year, given_to)):
         raise ToolError("give a query or at least one filter")
@@ -180,7 +184,12 @@ def search_items(
                      given_to=given_to)
     if status is None and not given_to:
         rows = [row for row in rows if row["status"] not in GONE] or rows
-    return rows[:limit]
+    rows = rows[:limit]
+    with db.connection() as conn:
+        doubts = doubt.find(conn, rows)
+    return [
+        {**row, "maybe_gone": doubts[row["id"]].reason} if row["id"] in doubts else row for row in rows
+    ]
 
 
 @mcp.tool()
@@ -189,7 +198,8 @@ def inventory_overview() -> dict[str, Any]:
 
     Lists the categories, tags and shops in use with their number of purchases.
     Look here before adding a tag, to reuse one that exists. Also tells how many
-    invoices wait for approval and how many warranties end within 60 days.
+    invoices wait for approval, how many warranties end within 60 days and how many
+    things are probably gone. ``all_categories`` has every category with its description.
     """
     rows = _matching()
     tags = Counter(tag for row in rows for tag in store.split_tags(row["tags"]))
@@ -199,6 +209,7 @@ def inventory_overview() -> dict[str, Any]:
             shops.setdefault(store.vendor_key(row["vendor"]), []).append(row["vendor"])
     with db.connection() as conn:
         waiting = conn.execute("SELECT COUNT(*) FROM pending WHERE status = 'open'").fetchone()[0]
+        known, doubts = categories.listing(conn), len(doubt.find(conn, rows))
         rows = rates.Rates(conn).add_values(rows)
     return {
         "purchases": len(rows),
@@ -206,12 +217,14 @@ def inventory_overview() -> dict[str, Any]:
         "spent": _spent(rows),
         "by_status": dict(Counter(row["status"] for row in rows).most_common()),
         "categories": dict(Counter(row["category"] or "none" for row in rows).most_common()),
+        "all_categories": {c["name"]: c["description"] for c in known},
         "tags": dict(tags.most_common()),
         "given_to": dict(Counter(row["given_to"] for row in rows if row["given_to"]).most_common()),
         "vendors": {
             names[0]: len(names) for names in sorted(shops.values(), key=len, reverse=True)[:40]
         },
         "waiting_for_approval": waiting,
+        "probably_gone": doubts,
         "warranties_ending_in_60_days": len(warranties_expiring(60)),
     }
 
@@ -468,14 +481,20 @@ def update_items(
     remove_tags: list[str] | None = None,
     given_to: str | None = None,
     add_comment: str | None = None,
+    still_have: bool = False,
 ) -> dict[str, Any]:
     """Make the same change to several items at once, all or none.
 
     For example tag or move everything a search found. Works like ``update_item``.
-    Returns the ids and names changed.
+    ``still_have``: the user said that they still have these, so ``probably_gone``
+    leaves them out for two years. Returns the ids and names changed.
     """
     supplied = {"category": category, "location": location, "status": status, "given_to": given_to}
     changes = {field: value for field, value in supplied.items() if value is not None}
+    if still_have:
+        if changes.get("status") in GONE or given_to:
+            raise ToolError("still_have does not go with something that is gone")
+        changes["kept_on"] = date.today().isoformat()
     if not 1 <= len(ids) <= MAX_SEARCH_LIMIT:
         raise ToolError(f"give 1 to {MAX_SEARCH_LIMIT} ids")
     with _validation_errors(), db.connection() as conn:
@@ -485,6 +504,72 @@ def update_items(
             for id in dict.fromkeys(ids)
         ]
     return {"changed": [{"id": row["id"], "name": row["name"]} for row in rows]}
+
+
+@mcp.tool()
+def probably_gone(category: str | None = None, limit: int = 50) -> dict[str, Any]:
+    """Things the user may no longer have, going by age and kind; most doubtful first.
+
+    Only a guess: nothing is changed. Show the groups with their reason, let the
+    user answer for a whole group or single items, then call ``update_items``: with
+    ``status`` "disposed" (thrown away or lost), "used up", "sold" or "given away" for
+    what is gone, with ``still_have=true`` for what is there. Never decide for them.
+
+    How long things last is set per category, see ``save_category``.
+    ``total`` counts all of them, also those beyond ``limit``.
+    """
+    rows = _matching(category=category, status="active")
+    with db.connection() as conn:
+        doubts = doubt.find(conn, rows)
+    found = sorted((row for row in rows if row["id"] in doubts),
+                   key=lambda row: -doubts[row["id"]].score)
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in found[: max(1, min(int(limit), MAX_SEARCH_LIMIT))]:
+        groups.setdefault(doubts[row["id"]].reason, []).append({
+            key: row[key] for key in
+            ("id", "name", "category", "purchase_date", "price", "currency", "remaining", "location")
+        })
+    return {
+        "total": len(found),
+        "groups": [{"reason": reason, "items": items} for reason, items in groups.items()],
+    }
+
+
+@mcp.tool()
+def save_category(
+    name: str, new_name: str | None = None, description: str | None = None,
+    years: int | None = None, never_gone: bool = False,
+) -> dict[str, Any]:
+    """Add a category, or change one; fields not supplied keep their value.
+
+    New purchases are sorted into these categories. ``description`` says what
+    belongs there, e.g. "model planes, their motors, servos and batteries"; it helps
+    the scan to choose. ``new_name`` renames it with all its items; the name of another
+    category merges the two. ``years`` is how long such things usually last, 10 if
+    not given; then ``probably_gone`` asks about them. ``never_gone``: never ask, as for books.
+    """
+    details: dict[str, Any] = {}
+    if description is not None:
+        details["description"] = description
+    if never_gone or years is not None:
+        details["years"] = None if never_gone else years
+    with _validation_errors(), db.connection() as conn:
+        if never_gone and years is not None:
+            raise ValueError("give either years or never_gone")
+        conn.execute("BEGIN IMMEDIATE")
+        return categories.save(conn, name, new_name=new_name, **details)
+
+
+@mcp.tool()
+def remove_category(name: str, move_to: str = "other") -> dict[str, Any]:
+    """Delete a category and move its items to another one.
+
+    Ask the user where they should go if there are any. "other" always stays.
+    """
+    with _validation_errors(), db.connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        moved = categories.remove(conn, name, move_to)
+    return {"removed": categories.clean(name), "items_moved": moved, "to": categories.clean(move_to)}
 
 
 @mcp.tool()
