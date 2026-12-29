@@ -294,7 +294,7 @@ def test_instalments_are_not_a_discount(db_file: Path, tmp_path: Path) -> None:
     assert "instalments" in rows("SELECT reason FROM pending")[0]["reason"]
 
 
-@pytest.mark.parametrize("name", ["Firm_10_2022_Výplatná_páska_Novak.pdf", "Payslip 2022-10.pdf"])
+@pytest.mark.parametrize("name", ["Firm_10_2022_Výplatná_páska_Novak.pdf", "Payslip 2022-10.pdf", "Vplatn_pska_10_2022.pdf"])
 def test_payslips_are_left_alone(settings: Settings, name: str) -> None:
     gmail = FakeGmail()
     gmail.deliver(make_message("p", subject="Invoice", pdfs=((name, b"%PDF-1.5 x"),)))

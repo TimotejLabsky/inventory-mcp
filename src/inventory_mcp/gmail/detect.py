@@ -45,7 +45,8 @@ SHOP_DOMAINS: tuple[str, ...] = (
 
 SKIPPED_LABELS = {"SPAM", "TRASH", "DRAFT", "CHAT"}
 MAX_BODY_CHARS = 200_000
-_PAYSLIP = re.compile(r"vyplatn\w*[\s_-]*pask|pay[\s_-]?slip|(?:lohn|gehalts)abrechnung")
+# Some senders drop accented letters from file names: "Vplatn_pska".
+_PAYSLIP = re.compile(r"vy?platn\w*[\s_-]*pa?sk|pay[\s_-]?slip|(?:lohn|gehalts)abrechnung")
 
 
 @dataclass(frozen=True)

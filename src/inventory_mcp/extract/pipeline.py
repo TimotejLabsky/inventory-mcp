@@ -20,6 +20,7 @@ import pdfplumber
 import pypdfium2 as pdfium
 
 from inventory_mcp import approvals, db, returns, store
+from inventory_mcp.config import owner_names
 from inventory_mcp.extract.llm import LLMClient, LLMUnavailable
 from inventory_mcp.extract.schema import Assessment, Extraction, InvalidOutput, assess
 from inventory_mcp.store import EMAIL_SUFFIX
@@ -138,7 +139,8 @@ def extract_document(path: Path, client: LLMClient) -> tuple[Extraction, Assessm
 
 def _assess(extraction: Extraction, document: Document) -> Assessment:
     return assess(
-        extraction, source_text=document.text, truncated=document.truncated, email=document.email
+        extraction, source_text=document.text, truncated=document.truncated, email=document.email,
+        owners=owner_names(),
     )
 
 

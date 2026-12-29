@@ -31,6 +31,12 @@ def local_timezone(env: Mapping[str, str] | None = None) -> ZoneInfo:
         raise ConfigError(f"TZ is not a known time zone: {name!r}") from exc
 
 
+def owner_names(env: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    """``OWNER_NAMES``: how invoices name the user; empty switches that check off."""
+    raw = (os.environ if env is None else env).get("OWNER_NAMES") or ""
+    return tuple(name.strip() for name in raw.split(",") if name.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     """Deployment settings read from the environment."""

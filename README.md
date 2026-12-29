@@ -47,7 +47,8 @@ sign-in for real use, and all settings.
    food and payment slips are only filed. What is known only from an order email always
    asks, and is settled by itself if the invoice arrives later. A credit note marks what was sent back as returned.
    If a shop writes that it cancelled or refunded an order, you are asked whether it came. The
-   same thing ordered from two shops within 60 days is asked about too.
+   same thing ordered from two shops within 60 days is asked about too, and so is an
+   invoice addressed to someone else once `OWNER_NAMES` is set.
 
 Gmail access is read-only: it cannot change, send or delete mail. Everything is kept in one
 SQLite file with the documents next to it.

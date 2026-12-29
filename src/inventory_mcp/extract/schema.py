@@ -10,6 +10,8 @@ Two separate gates:
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Annotated, Any, Literal
@@ -152,6 +154,35 @@ def _amount_in_text(amount: float, text: str) -> bool:
     return float(amount).is_integer() and str(int(amount)) in digits
 
 
+_CUSTOMER = re.compile(
+    r"\bodb[eě]rate[lľ]\b|\bkupuj[uú]ci\b|\b(?:bill(?:ed)?|invoiced?|sold) to\b|\bcustomer\s*:|"
+    r"\brechnungsempf[aä]nger\b|\bnabywca\b", re.IGNORECASE
+)
+
+
+def _for_someone_else(text: str, owners: Sequence[str]) -> bool:
+    """The document has a place for the customer, and the user is nowhere on it."""
+    names = [key for key in map(alnum_key, owners) if key]
+    text = unicodedata.normalize("NFC", text)
+    return bool(names and _CUSTOMER.search(text)) and not any(
+        name in alnum_key(text) for name in names
+    )
+
+
+_PIECES = re.compile(r"\s*(\d{1,4})\s?(?:ks|kus\w*|pcs|pc|stk|stück|szt)\b", re.IGNORECASE)
+
+
+def _pieces_in_text(name: str, text: str) -> int | None:
+    """The number of pieces that stands right after the name, as in "Cap 60ks"."""
+    name, text = " ".join(name.split()), " ".join(text.split())
+    start = text.find(name) if name else -1
+    while start >= 0:
+        if match := _PIECES.match(text, start + len(name)):
+            return int(match[1])
+        start = text.find(name, start + 1)
+    return None
+
+
 def _tolerance(currency: str | None) -> float:
     """Allowed gap between lines and total: cash rounding plus cent rounding."""
     return 1.0 if currency in {"CZK", "HUF"} else 0.05
@@ -291,13 +322,14 @@ def _apply_discounts(lines: list[Line]) -> dict[int, float] | None:
 
 def assess(
     data: Extraction, *, source_text: str | None, truncated: bool = False,
-    today: date | None = None, email: bool = False,
+    today: date | None = None, email: bool = False, owners: Sequence[str] = (),
 ) -> Assessment:
     """Check an extraction for plausibility.
 
     ``source_text`` is the PDF's text layer, or None when the model read page
     images; then its values cannot be compared with the document. ``email``: an
-    order known only from an email always goes to a human.
+    order known only from an email always goes to a human. ``owners``: names the
+    user has on invoices; one that names another customer goes to a human, too.
     """
     cost = None
     if data.document_type == "invoice" and data.total == 0:
@@ -320,6 +352,9 @@ def assess(
         fail(f"document is not an invoice ({data.document_type})", 0.5)
     if truncated:
         fail("document was too long to read completely")
+
+    if source_text is not None and _for_someone_else(source_text, owners):
+        fail("addressed to someone else")
 
     vendor, invoice_no = _clean(data.vendor), _clean(data.invoice_no)
     if not alnum_key(vendor):
@@ -386,6 +421,9 @@ def assess(
         if line.line_total is not None and line.line_total < 0:
             item["price"] = None
             fail("an item has a negative price")
+        pieces = _pieces_in_text(line.name, source_text or "")
+        if pieces and pieces != (line.quantity or 1):
+            fail(f"an item may be {pieces} pieces, not {line.quantity or 1:g}", 0.1)
         if line.warranty_months is not None:
             if 1 <= line.warranty_months <= 240:
                 item["warranty_months"] = line.warranty_months
