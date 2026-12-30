@@ -52,9 +52,14 @@ Rules:
   vám za ...), return that as its one line. If a card payment slip names no goods,
   return the payment as one line of kind "other".
 - On a credit note, items are what was sent back, with a negative line_total.
+- name: copied as written, together with the description if that stands on the next
+  line. A part number alone does not say what the thing is: "BC547 Transistor: NPN;
+  45V", not "BC547". Without the quantity.
 - line_total: price of the whole line including VAT, not the unit price and not
   the net price. Discounts are negative.
-- serial, brand, model, warranty_months: only when stated.
+- serial: the maker's serial number of that one piece, marked as S/N, serial number, "výrobné číslo"
+  or similar. The shop's product code, an article number or an EAN is not a serial number: null.
+- brand, model, warranty_months: only when stated.
 - category: the one from the schema that fits the product best, judged by what it
   is; "food and drink" for all that is eaten or drunk, also coffee, tea and food
   supplements, but not for dishes or machines; "other" if none fits. This is the only field you decide yourself.
