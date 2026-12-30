@@ -181,6 +181,24 @@ def _for_someone_else(text: str, owners: Sequence[str]) -> bool:
 _PIECES = re.compile(r"\s*(\d{1,4})\s?(?:ks|kus\w*|pcs|pc|stk|stück|szt)\b", re.IGNORECASE)
 
 
+def _day_first(value: str | None, text: str) -> str | None:
+    """The date with day and month swapped back, if the document has only that one.
+
+    With dots the day comes first: 6.5.2025 is 6 May.
+    """
+    match = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)", value or "")
+    if not match:
+        return value
+    year, month, day = match.groups()
+
+    def written(day: str, month: str) -> bool:
+        return bool(re.search(rf"(?<!\d)0?{int(day)}\. ?0?{int(month)}\. ?{year}(?!\d)", text))
+
+    if day != month and not written(day, month) and value not in text and written(month, day):
+        return f"{year}-{day}-{month}"
+    return value
+
+
 def _pieces_in_text(name: str, text: str) -> int | None:
     """The number of pieces that stands right after the name, as in "Cap 60ks"."""
     name, text = " ".join(name.split()), " ".join(text.split())
@@ -375,7 +393,9 @@ def assess(
     elif source_text is not None and alnum_key(invoice_no) not in alnum_key(source_text):
         fail("invoice number does not appear in the document")
 
-    issued, problem = _invoice_date(_clean(data.date), today or date.today())
+    issued, problem = _invoice_date(
+        _day_first(_clean(data.date), source_text or ""), today or date.today()
+    )
     if problem:
         fail(problem)
 

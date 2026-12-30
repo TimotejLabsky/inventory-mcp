@@ -297,3 +297,25 @@ def test_unclear_discounts_go_to_a_human(lines, total) -> None:
         parse_extraction(json.dumps(extraction(items=items, total=total))), source_text=None
     )
     assert "invoice has a discount; item prices are before it" in result.issues
+
+
+@pytest.mark.parametrize(
+    "read, text, expected",
+    [
+        ("2026-06-05", "Paid 6.5.2026 20:15", "2026-05-06"),
+        ("2026-06-05", "Datum 06. 05. 2026", "2026-05-06"),
+        ("2026-05-06", "Paid 6.5.2026", "2026-05-06"),
+        ("2026-06-05", "Issued 5.6.2026, due 6.5.2026", "2026-06-05"),  # both are there
+        ("2026-06-05", "2026-06-05, due 6.5.2026", "2026-06-05"),
+        ("2026-06-05", "Paid 6/5/2026", "2026-06-05"),  # may be American
+        ("2026-06-05", "Paid 16.5.2026", "2026-06-05"),
+    ],
+)
+def test_swapped_day_and_month_are_put_right(read: str, text: str, expected: str) -> None:
+    assert check(f"{TEXT}\n{text}", date=read).invoice["date"] == expected
+
+
+def test_prompt_tells_serials_from_product_codes() -> None:
+    from inventory_mcp.extract.llm import SYSTEM_PROMPT
+
+    assert "product code" in SYSTEM_PROMPT and "S/N" in SYSTEM_PROMPT
