@@ -13,7 +13,7 @@ from typing import Any
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from inventory_mcp import cancellations, db, rates
+from inventory_mcp import cancellations, db, documents, rates
 from inventory_mcp.config import (
     Account,
     ConfigError,
@@ -250,6 +250,7 @@ class ScanManager:
                 while not job.errors and self._scan_one(job, account, settings, scan_older):
                     self._read(job, settings)
             rates.refresh()
+            self._move_documents(job, settings)
         except Exception as exc:
             logger.exception("scan %s failed", job.job_id)
             job.errors.append(f"unexpected {type(exc).__name__}")
@@ -261,6 +262,16 @@ class ScanManager:
             )
             with self._lock:
                 self._last, self._current = job, None
+
+    @staticmethod
+    def _move_documents(job: ScanJob, settings: Settings) -> None:
+        try:
+            documents.move(settings)
+        except OSError as exc:
+            logger.error("cannot move documents to INVOICES_DIR: %s", type(exc).__name__)
+            job.errors.append(
+                "INVOICES_DIR cannot be used; documents stay next to the database until the next scan"
+            )
 
     def _read(self, job: ScanJob, settings: Settings) -> None:
         counts = process_unextracted(settings, job.tried)
