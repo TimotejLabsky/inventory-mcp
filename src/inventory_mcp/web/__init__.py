@@ -578,9 +578,10 @@ def start_scan(request: Request, form: dict[str, str]) -> Response:
 def invoice_pdf(request: Request, form: dict[str, str]) -> Response:
     with db.connection() as conn:
         row = queries.invoice(conn, _id(request))
-    root = load_settings().invoices_dir.resolve()
+    settings = load_settings()
+    roots = [folder.resolve() for folder in (settings.invoices_dir, settings.archive_dir) if folder]
     path = Path(row["pdf_path"]).resolve() if row and row["pdf_path"] else None
-    if path is None or not path.is_relative_to(root) or not path.is_file():
+    if path is None or not any(map(path.is_relative_to, roots)) or not path.is_file():
         raise PageError(404, "There is no document for this invoice.")
     email = path.suffix == store.EMAIL_SUFFIX  # plain text: nothing in it can run or load
     return FileResponse(

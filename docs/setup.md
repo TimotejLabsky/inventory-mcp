@@ -25,6 +25,7 @@ All settings are environment variables.
 | `ACCOUNTS_FILE` | `/data/accounts.yaml` | Mailboxes to scan, see `config/accounts.example.yaml` |
 | `GMAIL_TOKENS_FILE` | `/data/secrets/gmail-tokens.json` | Gmail access, see below |
 | `INVENTORY_DB` | `/data/inventory.db` | Database; PDFs go to `invoices/` beside it |
+| `INVOICES_DIR` | none | Another folder for PDFs and order emails, such as a mounted network drive. After each scan they move there, into `YYYY/MM/`; the first time all of them. It has to exist and be writable. Do not rename or move files in it, the app opens them there, and include it in your backups |
 | `OIDC_*` | none | Sign-in for `/mcp`, see below |
 | `WEB_UI_USER_HEADER` | none | Switches the web pages on, see below |
 | `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` | none | Comma-separated host names and origins accepted on `/mcp` |

@@ -55,6 +55,8 @@ class Settings:
     """Old mail is fetched in steps of this length, newest first."""
     order_emails: bool = True
     """Also read emails about orders that come without a PDF."""
+    archive_dir: Path | None = None
+    """Where documents are kept after a scan; None: they stay next to the database."""
 
     @property
     def data_dir(self) -> Path:
@@ -63,6 +65,7 @@ class Settings:
 
     @property
     def invoices_dir(self) -> Path:
+        """Where new documents are saved first."""
         return self.data_dir / "invoices"
 
 
@@ -88,6 +91,13 @@ def _switch(env: Mapping[str, str], name: str, default: bool) -> bool:
     raise ConfigError(f"{name} must be true or false, got {raw!r}")
 
 
+def _folder(env: Mapping[str, str], name: str) -> Path | None:
+    raw = (env.get(name) or "").strip()
+    if raw and not Path(raw).is_absolute():
+        raise ConfigError(f"{name} must be an absolute path, got {raw!r}")
+    return Path(raw) if raw else None
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Read settings from ``env`` (default ``os.environ``); empty means default."""
     env = os.environ if env is None else env
@@ -105,6 +115,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         backfill_max_messages=_positive_int(env, "SCAN_BACKFILL_MAX_MESSAGES", 2000),
         backfill_step_days=_positive_int(env, "SCAN_BACKFILL_STEP_DAYS", 365),
         order_emails=_switch(env, "SCAN_ORDER_EMAILS", True),
+        archive_dir=_folder(env, "INVOICES_DIR"),
     )
 
 

@@ -38,6 +38,7 @@ arguments. Verified end to end: a fresh venv built this way passes the full test
 | `extract/` | prompts (`llm.py`), checks of the reply (`schema.py`), what happens to it (`pipeline.py`) |
 | `approvals.py`, `returns.py` | the queue of things to ask about, credit notes |
 | `scheduler.py` | nightly and manual scans |
+| `documents.py` | moves documents to `INVOICES_DIR` after a scan |
 | `web/` | server-rendered pages, usable without JavaScript |
 
 ## Rules
